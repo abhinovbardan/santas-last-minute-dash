@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Santa's Last-Minute Dash — Ireland Edition</title>
+<style>
+:root{--ink:#f7fbff;--muted:#a9bdd0;--cyan:#65e8ff;--pink:#ff5d9e;--gold:#ffd166}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#173a56 0,#071321 55%,#040a12 100%);color:var(--ink);font-family:Inter,system-ui,Segoe UI,sans-serif;display:flex;justify-content:center;align-items:center;padding:22px}
+.wrap{width:min(1100px,100%)}header{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:0 0 14px;flex-wrap:wrap}
+.kicker{color:var(--cyan);font-size:11px;letter-spacing:3px;font-weight:900;text-transform:uppercase}.title{font-size:clamp(27px,5vw,46px);font-weight:1000;letter-spacing:-1.8px;line-height:1;margin:6px 0}.title span{color:var(--gold)}.sub{color:var(--muted);font-size:14px}
+.hud{display:flex;gap:9px;flex-wrap:wrap}.stat{background:#10263a;border:1px solid #28465e;border-radius:13px;padding:9px 14px;min-width:88px}.stat small{display:block;color:#9eb4c7;font-size:10px;letter-spacing:1.5px;font-weight:800}.stat strong{font-size:21px}
+.gamebox{position:relative;border:1px solid #31516b;border-radius:20px;overflow:hidden;box-shadow:0 22px 80px #0009;background:#071522}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;touch-action:none}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#061321dd,#10283cbb);backdrop-filter:blur(5px);padding:20px}
+.panel{max-width:510px;text-align:center;background:#0b1c2beF;border:1px solid #42627b;border-radius:20px;padding:26px 28px;box-shadow:0 20px 60px #0008}
+.panel h2{font-size:clamp(24px,4vw,36px);margin:0 0 8px;letter-spacing:-1px}.panel p{color:#b7c8d7;line-height:1.55;margin:8px 0 18px}.btn{border:0;border-radius:12px;padding:13px 22px;font-size:15px;font-weight:900;color:#082033;background:linear-gradient(135deg,#ffe28a,#ffad55);cursor:pointer;box-shadow:0 5px 0 #b66b2b;transition:.12s}.btn:hover{transform:translateY(-2px);filter:brightness(1.08)}.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #b66b2b}
+.tip{font-size:12px;color:#8da7ba!important;margin-bottom:0!important}.bottom{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:12px;color:#9db2c5;font-size:12px;flex-wrap:wrap}.keys{display:flex;gap:5px;align-items:center}.key{border:1px solid #426079;background:#112a3f;border-radius:6px;padding:3px 7px;color:#eaf6ff;font-weight:800}
+#toast{position:absolute;left:50%;top:16px;transform:translateX(-50%);background:#071a29eF;border:1px solid #4b718c;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:800;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+@media(max-width:600px){body{padding:10px}.panel{padding:20px 16px}.stat{min-width:70px;padding:7px 10px}.stat strong{font-size:17px}.sub{max-width:250px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+ <div><div class="kicker">☘ Ireland • Christmas Eve Eve • 2026</div><div class="title">SANTA'S <span>LAST-MINUTE</span> DASH</div><div class="sub">The toy bag is late. The weather is questionable. The reindeer have unionised.</div></div>
+ <div class="hud">
+  <div class="stat"><small>DELIVERIES</small><strong id="score">0</strong></div>
+  <div class="stat"><small>TIME LEFT</small><strong id="time">60</strong></div>
+  <div class="stat"><small>CHAOS</small><strong id="lives">♥ ♥ ♥</strong></div>
+ </div>
+</header>
+<div class="gamebox">
+ <canvas id="game" width="960" height="540" aria-label="Santa sleigh game"></canvas>
+ <div id="toast"></div>
+ <div class="overlay" id="overlay"><div class="panel">
+  <div style="font-size:42px;margin-bottom:6px">🎅🛷</div>
+  <div class="kicker">A VERY IRISH CHRISTMAS CRISIS</div>
+  <h2 id="panelTitle">The parcels won't deliver themselves.</h2>
+  <p id="panelText">Fly over the rooftops, collect glowing presents and dodge storm clouds, rogue drones and flying mince pies. Get as many deliveries done as you can before the clock hits zero.</p>
+  <button class="btn" id="start">START THE MADNESS</button>
+  <p class="tip">Move with WASD or arrow keys • On mobile, drag your sleigh • Press P to pause</p>
+ </div></div>
+</div>
+<div class="bottom"><div class="keys"><span class="key">↑</span><span class="key">←</span><span class="key">↓</span><span class="key">→</span> or WASD to fly</div><div>Collect 🎁 • Avoid ☁️ 🛸 🥧 • Every 5 deliveries = bonus life</div><div>Built for maximum festive chaos</div></div>
+</div>
+<script>
+(()=> {
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),W=960,H=540;
+const $=id=>document.getElementById(id);
+let running=false,paused=false,score=0,lives=3,time=60,last=0,spawn=0,items=[],particles=[],keys={},player={x:170,y:270,vx:0,vy:0,inv:0},stars=[];
+let best=Number(localStorage.getItem('santaDashBest')||0);
+for(let i=0;i<100;i++)stars.push({x:Math.random()*W,y:Math.random()*H*.65,r:Math.random()*1.7+.3,a:Math.random()*.7+.2});
+const rand=(a,b)=>Math.random()*(b-a)+a;
+function hud(){$('score').textContent=score;$('time').textContent=Math.ceil(time);$('lives').textContent='♥ '.repeat(lives)||'—'}
+function toast(s){let t=$('toast');t.textContent=s;t.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.opacity=0,1100)}
+function start(){score=0;lives=3;time=60;items=[];particles=[];player={x:170,y:270,vx:0,vy:0,inv:0};spawn=0;running=true;paused=false;$('overlay').style.display='none';hud();last=performance.now();requestAnimationFrame(loop)}
+function end(){running=false;if(score>best){best=score;localStorage.setItem('santaDashBest',best)}$('panelTitle').textContent=score>=20?'LEGENDARY. ABSOLUTELY LEGENDARY.':score>=10?'Christmas has been saved. Mostly.':'The elves are updating your CV.';$('panelText').textContent=`You delivered ${score} ${score===1?'present':'presents'}. Personal best: ${best}. The people of Ireland thank you. Revenue has questions about the reindeer expenses.`;$('start').textContent='PLAY AGAIN';$('overlay').style.display='flex'}
+function hit(){if(player.inv>0)return;lives--;player.inv=1.5;hud();burst(player.x,player.y,'#ff648f',18);toast(['A mince pie to the face!','Drone says: “terms & conditions”.','Storm warning: vibes destroyed.'][Math.floor(Math.random()*3)]);if(lives<=0)end()}
+function burst(x,y,c,n){for(let i=0;i<n;i++)particles.push({x,y,vx:rand(-170,170),vy:rand(-170,170),life:rand(.35,.8),c,r:rand(2,5)})}
+function addItem(){let r=Math.random(),type=r<.48?'gift':r<.72?'cloud':r<.88?'drone':'pie';items.push({x:W+40,y:rand(75,H-65),type,vx:rand(230,320)+(60-time)*1.1,phase:rand(0,6.2),rot:rand(-2,2),size:type==='gift'?25:30})}
+function rounded(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function drawBackground(dt){
+ let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#07182c');g.addColorStop(.65,'#143653');g.addColorStop(1,'#0b2436');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ stars.forEach(s=>{ctx.globalAlpha=s.a*(.7+.3*Math.sin(performance.now()/700+s.x));ctx.fillStyle='#d9f4ff';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill()});ctx.globalAlpha=1;
+ // moon
+ ctx.fillStyle='#d8f0ed';ctx.beginPath();ctx.arc(790,92,34,0,7);ctx.fill();ctx.fillStyle='#c2dfdf';ctx.beginPath();ctx.arc(803,80,30,0,7);ctx.fill();
+ // snow
+ for(let i=0;i<65;i++){let x=(i*173+performance.now()*.025*(i%3+1))%W,y=(i*79+performance.now()*.045*(i%4+1))%H;ctx.fillStyle='#b9e8ff88';ctx.fillRect(x,y,2,2)}
+ // distant hills
+ ctx.fillStyle='#0c2b3b';ctx.beginPath();ctx.moveTo(0,390);for(let x=0;x<=W;x+=40)ctx.lineTo(x,365+Math.sin(x*.012)*28);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+ // Irish town skyline
+ for(let i=0;i<17;i++){let x=i*62-10,hh=80+(i*37%100),y=440-hh;ctx.fillStyle=i%3?'#102b40':'#18394d';ctx.fillRect(x,y,53,hh);ctx.fillStyle='#f9cb6b';for(let yy=y+15;yy<420;yy+=23)for(let xx=x+9;xx<x+48;xx+=17){if((xx+yy+i)%3!==0){ctx.globalAlpha=.75;ctx.fillRect(xx,yy,7,10)}}ctx.globalAlpha=1}
+ // street
+ ctx.fillStyle='#071725';ctx.fillRect(0,440,W,100);ctx.strokeStyle='#5e8190';ctx.setLineDash([24,22]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,490);ctx.lineTo(W,490);ctx.stroke();ctx.setLineDash([]);
+ // sign
+ ctx.fillStyle='#0b2939';rounded(24,22,150,34,9);ctx.fillStyle='#80e5d3';ctx.font='bold 13px system-ui';ctx.fillText('☘  DUBLIN AIRSPACE',38,44);
+}
+function drawSanta(){
+ let x=player.x,y=player.y;ctx.save();ctx.translate(x,y);
+ if(player.inv>0&&Math.floor(performance.now()/90)%2===0)ctx.globalAlpha=.35;
+ // sleigh shadow
+ ctx.fillStyle='#020b14aa';ctx.beginPath();ctx.ellipse(0,29,53,10,0,0,7);ctx.fill();
+ // reindeer
+ ctx.font='34px serif';ctx.fillText('🦌',-58,-3);
+ // reins
+ ctx.strokeStyle='#d7ad64';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-32,0);ctx.lineTo(-43,-3);ctx.stroke();
+ // sleigh body
+ ctx.fillStyle='#bd263e';ctx.beginPath();ctx.moveTo(-42,7);ctx.quadraticCurveTo(-7,28,40,7);ctx.lineTo(30,22);ctx.quadraticCurveTo(-8,37,-39,19);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#ffd166';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-48,25);ctx.quadraticCurveTo(-10,43,43,23);ctx.stroke();
+ ctx.font='31px serif';ctx.fillText('🎅',-14,-10);ctx.font='24px serif';ctx.fillText('🎁',23,-3);
+ ctx.restore();
+}
+function drawItem(o){ctx.save();ctx.translate(o.x,o.y+Math.sin(o.phase)*7);ctx.rotate(o.type==='gift'?Math.sin(o.phase)*.12:o.rot);
+ if(o.type==='gift'){ctx.shadowColor='#ffd166';ctx.shadowBlur=22;ctx.font='31px serif';ctx.fillText('🎁',-16,12)}
+ if(o.type==='cloud'){ctx.shadowColor='#83d8ff';ctx.shadowBlur=12;ctx.font='34px serif';ctx.fillText('🌩️',-17,12)}
+ if(o.type==='drone'){ctx.shadowColor='#ff5d9e';ctx.shadowBlur=12;ctx.font='32px serif';ctx.fillText('🛸',-17,12)}
+ if(o.type==='pie'){ctx.font='32px serif';ctx.fillText('🥧',-17,12)}
+ ctx.restore()}
+function loop(now){if(!running)return;let dt=Math.min((now-last)/1000,.035);last=now;if(!paused)update(dt);draw(dt);requestAnimationFrame(loop)}
+function update(dt){
+ time-=dt;if(time<=0){time=0;hud();end();return}
+ let ax=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),ay=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0);
+ player.vx+=(ax*850-player.vx*4.5)*dt;player.vy+=(ay*850-player.vy*4.5)*dt;player.x=Math.max(55,Math.min(W-55,player.x+player.vx*dt));player.y=Math.max(75,Math.min(420,player.y+player.vy*dt));player.inv=Math.max(0,player.inv-dt);
+ spawn-=dt;if(spawn<=0){addItem();spawn=Math.max(.38,.85-score*.008)}
+ items.forEach(o=>{o.x-=o.vx*dt;o.phase+=dt*3;o.rot+=dt*2;if(Math.hypot(o.x-player.x,o.y-player.y)<37){if(o.type==='gift'){score++;burst(o.x,o.y,'#ffd166',13);toast(['Parcel delivered!','One happy household!','The elves approve.','Ho ho holy moly!'][score%4]);if(score%5===0&&lives<5){lives++;toast('Bonus heart! The union is pleased.')}hud()}else hit();o.x=-100}});
+ items=items.filter(o=>o.x>-80);
+ particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.98;p.vy*=.98;p.life-=dt});particles=particles.filter(p=>p.life>0);
+}
+function draw(){drawBackground();items.forEach(drawItem);particles.forEach(p=>{ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});ctx.globalAlpha=1;drawSanta();
+ // wind streaks
+ ctx.strokeStyle='#9de8ff24';ctx.lineWidth=2;for(let i=0;i<8;i++){let x=(i*143+performance.now()*.18)%W,y=110+i*37;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+45,y);ctx.stroke()}
+ if(paused&&running){ctx.fillStyle='#06132199';ctx.fillRect(0,0,W,H);ctx.fillStyle='white';ctx.textAlign='center';ctx.font='900 42px system-ui';ctx.fillText('PAUSED',W/2,H/2);ctx.textAlign='left'}
+}
+$('start').addEventListener('click',start);
+window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key]=true;if(e.key.toLowerCase()==='p'&&running){paused=!paused;toast(paused?'Paused':'Back to the chaos')}});window.addEventListener('keyup',e=>keys[e.key]=false);
+let dragging=false;canvas.addEventListener('pointerdown',e=>{dragging=true;canvas.setPointerCapture(e.pointerId);movePointer(e)});canvas.addEventListener('pointermove',e=>{if(dragging)movePointer(e)});canvas.addEventListener('pointerup',()=>dragging=false);canvas.addEventListener('pointercancel',()=>dragging=false);
+function movePointer(e){let r=canvas.getBoundingClientRect();player.x=(e.clientX-r.left)/r.width*W;player.y=(e.clientY-r.top)/r.height*H}
+draw();hud();
+})();
+</script>
+</body></html>
